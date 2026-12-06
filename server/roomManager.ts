@@ -67,8 +67,8 @@ export interface Room {
   lastActionBanner: GameStateSnapshot['lastActionBanner'];
   roundResult: RoundResult | null;
   chat: ChatMessage[];
-  botTimers: NodeJS.Timeout[];
-  turnTimer: NodeJS.Timeout | null;
+  botTimers: ReturnType<typeof setTimeout>[];
+  turnTimer: ReturnType<typeof setTimeout> | null;
   turnDeadline: number | null;
 }
 

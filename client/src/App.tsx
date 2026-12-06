@@ -8,6 +8,7 @@ import {
 } from '@shared/types';
 import { GameTable } from './components/GameTable';
 import { Lobby } from './components/Lobby';
+import { P2PTransport } from './p2pTransport';
 import {
   getOrCreatePlayerId,
   getSavedPlayerName,
@@ -15,6 +16,8 @@ import {
   savePlayerName,
 } from './socket';
 import { soundFX } from './utils/sound';
+
+const IS_STATIC_P2P = import.meta.env.VITE_STATIC_P2P === 'true';
 
 export const App: React.FC = () => {
   const [playerName, setPlayerName] = useState<string>(() => getSavedPlayerName());
@@ -25,6 +28,7 @@ export const App: React.FC = () => {
   const [muted, setMuted] = useState<boolean>(false);
 
   const playerIdRef = useRef<string>(getOrCreatePlayerId());
+  const p2pRef = useRef<P2PTransport | null>(null);
   const prevBannerTsRef = useRef<number>(0);
   const prevDiscardIdRef = useRef<string | null>(null);
 
@@ -34,9 +38,7 @@ export const App: React.FC = () => {
   })();
 
   useEffect(() => {
-    const socket = getSocket();
-
-    const onGameState = (snapshot: GameStateSnapshot) => {
+    const handleGameState = (snapshot: GameStateSnapshot) => {
       setGameState(snapshot);
       setError(null);
 
@@ -69,22 +71,37 @@ export const App: React.FC = () => {
       }
     };
 
-    const onChatMessage = (msg: ChatMessage) => {
+    const handleChatMessage = (msg: ChatMessage) => {
       setChatMessages((prev) => [...prev.slice(-49), msg]);
     };
 
-    const onChatHistory = (history: ChatMessage[]) => {
+    const handleChatHistory = (history: ChatMessage[]) => {
       setChatMessages(history);
     };
 
-    socket.on('game:state', onGameState);
-    socket.on('chat:message', onChatMessage);
-    socket.on('chat:history', onChatHistory);
+    if (IS_STATIC_P2P) {
+      const transport = new P2PTransport({
+        onState: handleGameState,
+        onChatMessage: handleChatMessage,
+        onChatHistory: handleChatHistory,
+        onError: (errMsg) => setError(errMsg),
+      });
+      p2pRef.current = transport;
+      return () => {
+        transport.leaveRoom();
+        p2pRef.current = null;
+      };
+    }
+
+    const socket = getSocket();
+    socket.on('game:state', handleGameState);
+    socket.on('chat:message', handleChatMessage);
+    socket.on('chat:history', handleChatHistory);
 
     return () => {
-      socket.off('game:state', onGameState);
-      socket.off('chat:message', onChatMessage);
-      socket.off('chat:history', onChatHistory);
+      socket.off('game:state', handleGameState);
+      socket.off('chat:message', handleChatMessage);
+      socket.off('chat:history', handleChatHistory);
     };
   }, []);
 
@@ -97,6 +114,11 @@ export const App: React.FC = () => {
     const name = playerName.trim();
     if (!name) return;
     savePlayerName(name);
+    setError(null);
+    if (IS_STATIC_P2P) {
+      p2pRef.current?.createRoom(name, playerIdRef.current);
+      return;
+    }
     getSocket().emit(
       'room:create',
       { playerName: name, playerId: playerIdRef.current },
@@ -110,6 +132,11 @@ export const App: React.FC = () => {
     const name = playerName.trim();
     if (!name || !code.trim()) return;
     savePlayerName(name);
+    setError(null);
+    if (IS_STATIC_P2P) {
+      p2pRef.current?.joinRoom(code.trim().toUpperCase(), name, playerIdRef.current);
+      return;
+    }
     getSocket().emit(
       'room:join',
       { roomCode: code.trim().toUpperCase(), playerName: name, playerId: playerIdRef.current },
@@ -120,7 +147,11 @@ export const App: React.FC = () => {
   };
 
   const handleLeaveRoom = () => {
-    getSocket().emit('room:leave');
+    if (IS_STATIC_P2P) {
+      p2pRef.current?.leaveRoom();
+    } else {
+      getSocket().emit('room:leave');
+    }
     setGameState(null);
     setChatMessages([]);
     const url = new URL(window.location.href);
@@ -129,24 +160,40 @@ export const App: React.FC = () => {
   };
 
   const handleUpdateSettings = (partial: Partial<RoomSettings>) => {
+    if (IS_STATIC_P2P) {
+      p2pRef.current?.updateSettings(partial);
+      return;
+    }
     getSocket().emit('room:updateSettings', partial, (res: { ok: boolean; error?: string }) => {
       if (!res.ok && res.error) setError(res.error);
     });
   };
 
   const handleAddBot = (seat?: number) => {
+    if (IS_STATIC_P2P) {
+      p2pRef.current?.addBot(seat);
+      return;
+    }
     getSocket().emit('room:addBot', { seat }, (res: { ok: boolean; error?: string }) => {
       if (!res.ok && res.error) setError(res.error);
     });
   };
 
   const handleRemoveBot = (seat: number) => {
+    if (IS_STATIC_P2P) {
+      p2pRef.current?.removeBot(seat);
+      return;
+    }
     getSocket().emit('room:removeBot', { seat }, (res: { ok: boolean; error?: string }) => {
       if (!res.ok && res.error) setError(res.error);
     });
   };
 
   const handleStartGame = () => {
+    if (IS_STATIC_P2P) {
+      p2pRef.current?.startGame();
+      return;
+    }
     getSocket().emit('room:startGame', (res: { ok: boolean; error?: string }) => {
       if (!res.ok && res.error) setError(res.error);
     });
@@ -154,10 +201,18 @@ export const App: React.FC = () => {
 
   const handleDiscard = (tileId: string) => {
     soundFX.playTileClack();
+    if (IS_STATIC_P2P) {
+      p2pRef.current?.discard(tileId);
+      return;
+    }
     getSocket().emit('game:discard', { tileId });
   };
 
   const handleClaim = (type: ClaimType, chowCombo?: [TileCode, TileCode]) => {
+    if (IS_STATIC_P2P) {
+      p2pRef.current?.claim(type, chowCombo);
+      return;
+    }
     getSocket().emit('game:claim', { type, chowCombo });
   };
 
@@ -165,14 +220,26 @@ export const App: React.FC = () => {
     type: 'self_win' | 'kong_concealed' | 'kong_added',
     tileCode?: TileCode
   ) => {
+    if (IS_STATIC_P2P) {
+      p2pRef.current?.selfAction(type, tileCode);
+      return;
+    }
     getSocket().emit('game:selfAction', { type, tileCode });
   };
 
   const handleNextRound = () => {
+    if (IS_STATIC_P2P) {
+      p2pRef.current?.nextRound();
+      return;
+    }
     getSocket().emit('game:nextRound');
   };
 
   const handleSendChat = (text: string) => {
+    if (IS_STATIC_P2P) {
+      p2pRef.current?.sendChat(text);
+      return;
+    }
     getSocket().emit('chat:send', { text });
   };
 

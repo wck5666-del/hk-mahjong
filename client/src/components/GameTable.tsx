@@ -23,6 +23,7 @@ import {
 import { FanGuideModal } from './FanGuideModal';
 import { MahjongTile } from './MahjongTile';
 import { RoundOverModal } from './RoundOverModal';
+import { soundFX } from '../utils/sound';
 
 interface GameTableProps {
   state: GameStateSnapshot;
@@ -100,10 +101,12 @@ export const GameTable: React.FC<GameTableProps> = ({
 
   const handleTileClick = (tileId: string) => {
     if (!isMyTurn) return;
+    soundFX.unlock();
     if (selectedTileId === tileId) {
       onDiscard(tileId);
       setSelectedTileId(null);
     } else {
+      soundFX.playSelectTap();
       setSelectedTileId(tileId);
     }
   };
@@ -126,12 +129,18 @@ export const GameTable: React.FC<GameTableProps> = ({
     const isDealer = p.seat === state.dealerSeat;
     return (
       <div
-        className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs border shadow-md transition ${
+        className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs border transition-all duration-300 ${
           active
-            ? 'bg-amber-500/25 border-amber-400 text-amber-100 ring-2 ring-amber-400/40'
-            : 'bg-emerald-950/85 border-emerald-700/70 text-emerald-100'
+            ? 'bg-gradient-to-r from-amber-500/40 via-yellow-400/30 to-amber-500/40 border-amber-300 text-amber-50 ring-2 ring-amber-300 shadow-[0_0_20px_rgba(251,191,36,0.75)] scale-105'
+            : 'bg-emerald-950/85 border-emerald-700/70 text-emerald-100/85 shadow-md'
         }`}
       >
+        {active && (
+          <span className="relative flex h-2.5 w-2.5 shrink-0">
+            <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-amber-300 opacity-85" />
+            <span className="relative inline-flex rounded-full h-2.5 w-2.5 bg-amber-400" />
+          </span>
+        )}
         <span className="font-serif-tc font-black text-amber-300 text-sm">
           {WIND_LABELS[p.seatWind].zh}
         </span>
@@ -140,7 +149,12 @@ export const GameTable: React.FC<GameTableProps> = ({
         )}
         <span className="font-semibold max-w-[90px] truncate">{p.name}</span>
         {p.isBot && <Bot className="w-3 h-3 text-cyan-300 shrink-0" />}
-        <span className="font-mono text-amber-300 font-bold ml-1">{p.points}</span>
+        <span className="font-mono text-amber-300 font-bold ml-0.5">{p.points}</span>
+        {active && (
+          <span className="ml-0.5 px-1.5 py-0.5 rounded-full bg-amber-400 text-emerald-950 text-[10px] font-black leading-none">
+            出牌中
+          </span>
+        )}
       </div>
     );
   };
@@ -285,33 +299,112 @@ export const GameTable: React.FC<GameTableProps> = ({
           </div>
         </div>
 
-        {/* 中間區域：上家（左） + 牌池羅盤 + 下家（右） */}
-        <div className="flex-1 grid grid-cols-1 md:grid-cols-[160px_1fr_160px] gap-2 items-center my-2">
+        {/* 中間區域：上家（左，垂直90度排牌） + 牌池羅盤 + 下家（右，垂直90度排牌） */}
+        <div className="flex-1 grid grid-cols-[58px_1fr_58px] sm:grid-cols-[115px_1fr_115px] md:grid-cols-[155px_1fr_155px] gap-1 sm:gap-2 items-center my-1.5 sm:my-2">
           {/* 上家（左） */}
-          <div className="flex md:flex-col items-center md:items-start justify-between gap-1.5 bg-emerald-950/25 md:bg-transparent p-1.5 md:p-0 rounded-xl">
-            {renderSeatBadge(leftPlayer, state.currentTurnSeat === leftSeat)}
-            <div className="hidden md:flex flex-wrap gap-0.5 max-w-[140px]">
+          <div
+            className={`flex flex-col items-center md:items-start gap-1.5 p-1 md:p-0 rounded-xl transition ${
+              state.currentTurnSeat === leftSeat
+                ? 'bg-amber-500/15 ring-1 ring-amber-400/60 md:bg-transparent md:ring-0'
+                : 'bg-emerald-950/25 md:bg-transparent'
+            }`}
+          >
+            {/* 手機版精簡名牌 */}
+            <div className="sm:hidden flex flex-col items-center text-center leading-tight">
+              <span
+                className={`px-1.5 py-0.5 rounded-full text-[10px] font-bold border ${
+                  state.currentTurnSeat === leftSeat
+                    ? 'bg-amber-400 text-emerald-950 border-amber-200 animate-pulse'
+                    : 'bg-emerald-950/90 text-amber-200 border-emerald-700'
+                }`}
+              >
+                {WIND_LABELS[leftPlayer.seatWind].zh}
+                {leftPlayer.seat === state.dealerSeat ? '·莊' : ''}
+              </span>
+              <span className="text-[10px] text-amber-100 font-semibold truncate max-w-[54px] mt-0.5">
+                {leftPlayer.name}
+              </span>
+              <span className="text-[9px] font-mono text-amber-300">{leftPlayer.points}</span>
+            </div>
+            {/* 電腦版完整名牌 */}
+            <div className="hidden sm:block">
+              {renderSeatBadge(leftPlayer, state.currentTurnSeat === leftSeat)}
+            </div>
+
+            {/* 90度垂直排列嘅麻雀牌 */}
+            <div className="flex flex-col items-center gap-[2px] py-0.5">
               {Array.from({ length: Math.min(leftPlayer.handCount, 14) }).map((_, i) => (
-                <MahjongTile key={i} faceDown size="xs" />
+                <MahjongTile
+                  key={i}
+                  faceDown
+                  size="xs"
+                  className="!w-6 !h-3 sm:!w-7 sm:!h-3.5 !rounded-[2px]"
+                />
               ))}
             </div>
             {renderMeldsAndFlowers(leftPlayer, true)}
           </div>
 
           {/* 牌池中心區 */}
-          <div className="flex flex-col items-center justify-center gap-2.5">
+          <div className="flex flex-col items-center justify-center gap-2">
             {/* 對家棄牌 */}
-            <div className="min-h-[34px] flex justify-center">{renderDiscardRiver(topPlayer)}</div>
+            <div className="min-h-[34px] flex flex-col items-center">
+              {topPlayer.discards.length > 0 && (
+                <span className="sm:hidden text-[10px] text-emerald-300/70 mb-0.5">
+                  {topPlayer.name} 出牌
+                </span>
+              )}
+              {renderDiscardRiver(topPlayer)}
+            </div>
 
             {/* 中央風圈及左右棄牌 */}
-            <div className="flex flex-wrap items-center justify-center gap-3 w-full">
+            <div className="flex flex-col sm:flex-row flex-wrap items-center justify-center gap-2 sm:gap-3 w-full">
+              {/* 電腦版：上家棄牌（左） */}
               <div className="hidden sm:flex flex-col items-end min-w-[110px]">
                 <span className="text-[10px] text-emerald-300/60 mb-0.5">{leftPlayer.name}</span>
                 {renderDiscardRiver(leftPlayer)}
               </div>
 
-              {/* 中央風圈資訊 */}
-              <div className="bg-emerald-950/85 border-2 border-amber-500/45 rounded-2xl px-5 py-3 text-center shadow-xl min-w-[155px]">
+              {/* 中央風圈資訊（附四方向出牌箭頭） */}
+              <div className="relative bg-emerald-950/90 border-2 border-amber-500/50 rounded-2xl px-5 py-3 text-center shadow-xl min-w-[165px]">
+                {/* 四方向出牌指示箭頭 */}
+                <span
+                  className={`absolute -top-2.5 left-1/2 -translate-x-1/2 text-sm leading-none transition-all ${
+                    state.currentTurnSeat === topSeat
+                      ? 'text-amber-300 drop-shadow-[0_0_8px_rgba(251,191,36,0.95)] scale-125 animate-bounce'
+                      : 'text-emerald-800/70'
+                  }`}
+                >
+                  ▲
+                </span>
+                <span
+                  className={`absolute -bottom-2.5 left-1/2 -translate-x-1/2 text-sm leading-none transition-all ${
+                    state.currentTurnSeat === mySeat
+                      ? 'text-amber-300 drop-shadow-[0_0_8px_rgba(251,191,36,0.95)] scale-125 animate-bounce'
+                      : 'text-emerald-800/70'
+                  }`}
+                >
+                  ▼
+                </span>
+                <span
+                  className={`absolute top-1/2 -left-2.5 -translate-y-1/2 text-sm leading-none transition-all ${
+                    state.currentTurnSeat === leftSeat
+                      ? 'text-amber-300 drop-shadow-[0_0_8px_rgba(251,191,36,0.95)] scale-125 animate-pulse'
+                      : 'text-emerald-800/70'
+                  }`}
+                >
+                  ◀
+                </span>
+                <span
+                  className={`absolute top-1/2 -right-2.5 -translate-y-1/2 text-sm leading-none transition-all ${
+                    state.currentTurnSeat === rightSeat
+                      ? 'text-amber-300 drop-shadow-[0_0_8px_rgba(251,191,36,0.95)] scale-125 animate-pulse'
+                      : 'text-emerald-800/70'
+                  }`}
+                >
+                  ▶
+                </span>
+
                 <div className="text-[11px] tracking-widest text-emerald-300/80">
                   第 {state.roundNumber} 局
                 </div>
@@ -321,6 +414,14 @@ export const GameTable: React.FC<GameTableProps> = ({
                 <div className="text-xs text-emerald-200/90">
                   剩餘牌數：<span className="font-mono font-bold text-amber-200">{state.wallRemaining}</span>
                 </div>
+
+                {/* 當前輪到哪一家 */}
+                {state.players[state.currentTurnSeat] && state.phase !== 'round_over' && (
+                  <div className="mt-1.5 inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-amber-400/25 border border-amber-300/60 text-[11px] text-amber-100 font-bold">
+                    <span className="w-2 h-2 rounded-full bg-amber-300 animate-pulse" />
+                    輪到：{state.players[state.currentTurnSeat]?.name}
+                  </div>
+                )}
 
                 {secondsLeft !== null && (
                   <div
@@ -341,7 +442,7 @@ export const GameTable: React.FC<GameTableProps> = ({
                   </div>
                 )}
 
-                {state.lastDiscard && state.phase === 'waiting_claims' && (
+                {state.lastDiscard && (
                   <div className="mt-2 flex flex-col items-center">
                     <span className="text-[10px] text-amber-300/90 mb-1">
                       最新出牌（{state.players[state.lastDiscard.fromSeat]?.name}）
@@ -356,22 +457,79 @@ export const GameTable: React.FC<GameTableProps> = ({
                 )}
               </div>
 
+              {/* 電腦版：下家棄牌（右） */}
               <div className="hidden sm:flex flex-col items-start min-w-[110px]">
                 <span className="text-[10px] text-emerald-300/60 mb-0.5">{rightPlayer.name}</span>
                 {renderDiscardRiver(rightPlayer)}
               </div>
+
+              {/* 手機版（iPhone）：上家與下家棄牌並排顯示 */}
+              <div className="grid sm:hidden grid-cols-2 gap-2 w-full">
+                <div className="bg-emerald-950/45 border border-emerald-800/50 rounded-xl p-1.5 min-h-[48px]">
+                  <div className="text-[10px] text-emerald-300/80 mb-1 truncate">
+                    {leftPlayer.name} 出牌
+                  </div>
+                  {renderDiscardRiver(leftPlayer)}
+                </div>
+                <div className="bg-emerald-950/45 border border-emerald-800/50 rounded-xl p-1.5 min-h-[48px]">
+                  <div className="text-[10px] text-emerald-300/80 mb-1 truncate">
+                    {rightPlayer.name} 出牌
+                  </div>
+                  {renderDiscardRiver(rightPlayer)}
+                </div>
+              </div>
             </div>
 
             {/* 自家棄牌 */}
-            <div className="min-h-[34px] flex justify-center">{renderDiscardRiver(me)}</div>
+            <div className="min-h-[34px] flex flex-col items-center">
+              {me.discards.length > 0 && (
+                <span className="sm:hidden text-[10px] text-amber-300/80 mb-0.5">
+                  你嘅出牌
+                </span>
+              )}
+              {renderDiscardRiver(me)}
+            </div>
           </div>
 
           {/* 下家（右） */}
-          <div className="flex md:flex-col items-center md:items-end justify-between gap-1.5 bg-emerald-950/25 md:bg-transparent p-1.5 md:p-0 rounded-xl">
-            {renderSeatBadge(rightPlayer, state.currentTurnSeat === rightSeat)}
-            <div className="hidden md:flex flex-wrap justify-end gap-0.5 max-w-[140px]">
+          <div
+            className={`flex flex-col items-center md:items-end gap-1.5 p-1 md:p-0 rounded-xl transition ${
+              state.currentTurnSeat === rightSeat
+                ? 'bg-amber-500/15 ring-1 ring-amber-400/60 md:bg-transparent md:ring-0'
+                : 'bg-emerald-950/25 md:bg-transparent'
+            }`}
+          >
+            {/* 手機版精簡名牌 */}
+            <div className="sm:hidden flex flex-col items-center text-center leading-tight">
+              <span
+                className={`px-1.5 py-0.5 rounded-full text-[10px] font-bold border ${
+                  state.currentTurnSeat === rightSeat
+                    ? 'bg-amber-400 text-emerald-950 border-amber-200 animate-pulse'
+                    : 'bg-emerald-950/90 text-amber-200 border-emerald-700'
+                }`}
+              >
+                {WIND_LABELS[rightPlayer.seatWind].zh}
+                {rightPlayer.seat === state.dealerSeat ? '·莊' : ''}
+              </span>
+              <span className="text-[10px] text-amber-100 font-semibold truncate max-w-[54px] mt-0.5">
+                {rightPlayer.name}
+              </span>
+              <span className="text-[9px] font-mono text-amber-300">{rightPlayer.points}</span>
+            </div>
+            {/* 電腦版完整名牌 */}
+            <div className="hidden sm:block">
+              {renderSeatBadge(rightPlayer, state.currentTurnSeat === rightSeat)}
+            </div>
+
+            {/* 90度垂直排列嘅麻雀牌 */}
+            <div className="flex flex-col items-center gap-[2px] py-0.5">
               {Array.from({ length: Math.min(rightPlayer.handCount, 14) }).map((_, i) => (
-                <MahjongTile key={i} faceDown size="xs" />
+                <MahjongTile
+                  key={i}
+                  faceDown
+                  size="xs"
+                  className="!w-6 !h-3 sm:!w-7 sm:!h-3.5 !rounded-[2px]"
+                />
               ))}
             </div>
             {renderMeldsAndFlowers(rightPlayer, true)}

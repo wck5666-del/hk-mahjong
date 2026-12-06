@@ -340,8 +340,8 @@ export const Lobby: React.FC<LobbyProps> = ({
             {/* 出牌限時 */}
             <div>
               <div className="text-xs text-emerald-300/80 mb-1">出牌限時</div>
-              <div className="grid grid-cols-4 gap-1">
-                {[0, 10, 15, 30].map((sec) => (
+              <div className="grid grid-cols-5 gap-1">
+                {[0, 3, 10, 15, 30].map((sec) => (
                   <button
                     key={sec}
                     disabled={!isHost}
